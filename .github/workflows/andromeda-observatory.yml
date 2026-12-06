@@ -1,0 +1,40 @@
+name: Andromeda Observatory
+on:
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'data_psychoanalytic_core/**'
+      - 'data_worldcorpus/**'
+      - 'andromeda_observatory/**'
+      - '.github/workflows/andromeda-observatory.yml'
+  pull_request:
+    paths:
+      - 'andromeda_observatory/**'
+      - '.github/workflows/andromeda-observatory.yml'
+permissions:
+  contents: read
+concurrency:
+  group: observatory-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Tests
+        run: python3 -m unittest discover -s andromeda_observatory -p 'test_*.py'
+      - name: Analyze repository snapshots
+        run: python3 andromeda_observatory/observatory.py --out observatory-output
+      - name: Summary
+        run: cat observatory-output/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: observatory-${{ github.run_id }}-${{ github.run_attempt }}
+          path: observatory-output/
+          retention-days: 30
