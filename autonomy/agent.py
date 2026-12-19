@@ -127,7 +127,7 @@ def crossref(query, contact):
                         "type": str(item.get("type", ""))[:80]})
     return records
 
-def cycle(path, model, key, contact, commit="unknown", clock=now, model_call=ask, search=crossref):
+def cycle(path, model, key, contact, commit="unknown", clock=now, model_call=ask, search=crossref, assignment=None):
     state = load_state(path)
     timestamp = clock()
     day, month = timestamp.date().isoformat(), timestamp.strftime("%Y-%m")
@@ -141,17 +141,23 @@ def cycle(path, model, key, contact, commit="unknown", clock=now, model_call=ask
            "andromeda_version": VERSION, "model_provider": "OpenAI",
            "requested_model": model, "git_commit_sha": commit,
            "status": "reserved", "api_calls": [], "human_audit": "pending"}
+    if assignment is not None:
+        run["assignment"] = {"number": assignment["number"], "title": assignment["title"]}
     prior = [{k: entry[k] for k in ("timestamp", "plan", "note") if k in entry}
              for entry in state["cycles"][-6:] if entry.get("status") in ("complete", "rest")]
     # Bound context independently of model output.
     context = {"identity": identity, "recent_cycles": json.dumps(prior, ensure_ascii=False)[-9000:]}
     state["cycles"].append(run)
     state["cycles"] = state["cycles"][-MAX_HISTORY:]
+    if assignment is not None:
+        context["controller_assignment"] = assignment
     save_state(path, state)
     try:
         plan, audit = model_call(model, key, "andromeda_plan", PLAN, context,
             "Select one action. explore = one Crossref metadata query; review = reflect on prior notes; "
-            "rest = no further call. For explore give a short scholarly search phrase, otherwise empty query.",
+            "rest = no further call. For explore give a short scholarly search phrase, otherwise empty query. "
+            "If controller_assignment is present, prioritize it within policy, but refuse out-of-scope actions. "
+            "For an assignment use review to explain scope limits instead of resting.",
             1600)
         run["api_calls"].append(audit)
         run["plan"] = plan
@@ -163,7 +169,8 @@ def cycle(path, model, key, contact, commit="unknown", clock=now, model_call=ask
             note, audit = model_call(model, key, "andromeda_note", NOTE,
                 {**context, "plan": plan, "evidence": evidence},
                 "Generate a brief research note. Use only supplied S IDs; use an empty source_ids array "
-                "if no evidence. Describe what would falsify the hypothesis and any needed human review.",
+                "if no evidence. Describe what would falsify the hypothesis and any needed human review. "
+                "If assigned a task, address it directly and distinguish actual work from proposed future work.",
                 2400)
             run["api_calls"].append(audit)
             if not set(note["source_ids"]).issubset({e["id"] for e in evidence}):
@@ -176,6 +183,8 @@ def cycle(path, model, key, contact, commit="unknown", clock=now, model_call=ask
         run["error_type"] = type(exc).__name__
         save_state(path, state)
         return "failed"
+    if assignment is not None and run["status"] == "complete":
+        state.setdefault("answered_assignments", {})[str(assignment["number"])] = run["id"]
     save_state(path, state)
     return run["status"]
 
