@@ -1,6 +1,9 @@
 name: Andromeda private research runtime
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['autonomy/**', 'agents.md', '.github/workflows/andromeda-private.yml']
   schedule:
     - cron: '17 */6 * * *'
 permissions:
@@ -20,9 +23,21 @@ jobs:
       - run: |
           python3 autonomy/agent.py --self-test
           python3 autonomy/bridge.py --self-test
+      - name: Verify private inbox connectivity (no model requests)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          sys.path.insert(0, 'autonomy')
+          import bridge
+          owner, issues = bridge.inbox(os.environ['GITHUB_REPOSITORY'], os.environ['GH_TOKEN'])
+          task = bridge.select_task(issues, owner, {'cycles': []})
+          print('Private inbox reachable; eligible task available:', bool(task))
+          PY
   cycle:
     needs: offline-test
-    if: github.event.repository.private == true && github.ref_name == github.event.repository.default_branch && vars.ANDROMEDA_ENABLED == 'true'
+    if: github.event.repository.private == true && github.ref_name == github.event.repository.default_branch && github.event_name != 'push' && vars.ANDROMEDA_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
