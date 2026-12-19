@@ -1,0 +1,63 @@
+name: Andromeda v0.6 pilot
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+  push:
+    branches: [andromeda-v0.6-autonomy-pilot]
+    paths: ['autonomy/**', '.github/workflows/andromeda-pilot.yml']
+permissions:
+  contents: read
+concurrency:
+  group: andromeda-autonomy-pilot
+  cancel-in-progress: false
+jobs:
+  offline-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 autonomy/agent.py --self-test
+  cognitive-cycle:
+    needs: offline-test
+    if: github.ref_name == github.event.repository.default_branch && github.event_name != 'push' && vars.ANDROMEDA_ENABLED == 'true' && (github.event.repository.private || vars.ANDROMEDA_PUBLIC_OUTPUTS == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore prior state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .andromeda-runtime
+          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=andromeda-pilot-state&per_page=100" --jq 'first(.artifacts[] | select(.expired == false and .workflow_run.head_branch == "'"$GITHUB_REF_NAME"'") | .workflow_run.id) // empty')"
+          if [[ -n "$run_id" ]]; then
+            gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name andromeda-pilot-state --dir .andromeda-runtime
+            test -s .andromeda-runtime/state.json
+          elif [[ "${{ vars.ANDROMEDA_ALLOW_FRESH_STATE }}" != "true" ]]; then
+            echo "No previous state. Set ANDROMEDA_ALLOW_FRESH_STATE=true for the first run only."
+            exit 1
+          fi
+      - name: Run bounded cognitive cycle
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.ANDROMEDA_MODEL }}
+          CROSSREF_CONTACT: ${{ secrets.CROSSREF_CONTACT }}
+        run: python3 autonomy/agent.py --state .andromeda-runtime/state.json
+      - name: Persist state and audit journal
+        if: always() && hashFiles('.andromeda-runtime/state.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: andromeda-pilot-state
+          path: .andromeda-runtime/state.json
+          retention-days: 30
+          if-no-files-found: error
