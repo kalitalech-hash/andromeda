@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -181,6 +182,27 @@ def cycle(path, model, key, contact, commit="unknown", clock=now, model_call=ask
         # Never log exception strings, request bodies, secrets or response dumps.
         run["status"] = "failed"
         run["error_type"] = type(exc).__name__
+        if isinstance(exc, urllib.error.HTTPError):
+            run["http_status"] = exc.code
+            # Record only an allowlisted machine error code, never raw response text.
+            allowed = {"invalid_api_key", "insufficient_quota", "model_not_found",
+                       "rate_limit_exceeded", "invalid_request_error", "invalid_json_schema",
+                       "unsupported_parameter", "unsupported_value", "billing_hard_limit_reached",
+                       "permission_denied", "invalid_api_key_permissions", "server_error",
+                       "account_deactivated", "organization_deactivated"}
+            try:
+                error = json.loads(exc.read(65536)).get("error", {})
+                if isinstance(error, dict):
+                    for field in ("code", "type"):
+                        value = error.get(field)
+                        if isinstance(value, str) and value in allowed:
+                            run["api_error_" + field] = value
+            except Exception:
+                pass
+            finally:
+                exc.close()
+            print("HTTP status:", exc.code, "API error code:",
+                  run.get("api_error_code", "not available"))
         save_state(path, state)
         return "failed"
     if assignment is not None and run["status"] == "complete":
