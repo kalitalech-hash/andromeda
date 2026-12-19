@@ -1,0 +1,22 @@
+name: Andromeda v0.6 offline validation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, andromeda-v0.6-autonomy-pilot]
+    paths: ['autonomy/**', '.github/workflows/andromeda-pilot.yml']
+permissions:
+  contents: read
+concurrency:
+  group: andromeda-autonomy-pilot
+  cancel-in-progress: false
+jobs:
+  offline-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 autonomy/agent.py --self-test
+          python3 autonomy/bridge.py --self-test

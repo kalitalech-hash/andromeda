@@ -25,6 +25,19 @@ Version numbers do not yet imply a stable public API. They indicate successive l
 
 ---
 
+## v0.6 pilot — bounded autonomous research initiative (2026-12-19)
+
+**Status:** working developmental pilot; first live manual review cycle verified  
+**Methodological baseline:** v0.5
+
+- Added a scheduled, opt-in runtime with structured planning and review, bounded metadata reconnaissance, and an explicit rest action.
+- Added private controller assignment inbox, persistent state, research agenda, draft outbox, model/usage and code provenance, and safe HTTP diagnostics.
+- Verified offline tests, private inbox connectivity, and one live OpenAI review cycle with persisted response. Unattended execution and live Crossref exploration still require validation.
+- Public CI performs offline validation only. Private operational records are excluded from this repository.
+- DID and controller unchanged. Full autonomous execution of bibliometric pipelines, empirical validation, authorship eligibility and publication remain outside pilot scope.
+
+---
+
 ## Unreleased — psychoanalytic corpus directory naming (2026-11-19)
 
 - Renamed the eight-journal PEP extension working directory from `data_gaming_mind_extension/` to `data_psychoanalytic_extended/` without rewriting raw, QA, or provenance files.
@@ -150,7 +163,7 @@ Version `v0.4` moved Andromeda from single-project keyword workflows toward a br
 
 ## v0.5 — title-and-abstract discourse mapping after the PEP-Web / psychoanalytic core project
 
-**Status:** current version  
+**Status:** current analytical baseline  
 **Reference project:** PEP-Web / `data_psychoanalytic_core`  
 **Primary function:** formalization of reusable title-and-abstract discourse mapping for historically deep, multi-source psychoanalytic corpora
 
